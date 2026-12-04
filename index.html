@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Максимедиа — мини-приложение</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
 <style>
 :root{--bg:#F1E9DD;--paper:#F8F3EA;--ink:#1F1A17;--mute:#7A6B5E;--or:#F26A0F;--or2:#FF8A2B;--line:rgba(31,26,23,.2);--strong:#1F1A17;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#171210;--paper:#211A16;--ink:#F3EADD;--mute:#A8957F;--or:#FF7A1F;--line:rgba(243,234,221,.2);--strong:#F3EADD}}
@@ -104,7 +104,7 @@ body.noscroll{overflow:hidden}
 <div class="app">
   <div class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="#F26A0F" stroke-width="4.5" stroke-linecap="round"><path d="M16 3v26M4.7 9.5l22.6 13M4.7 22.5l22.6-13"/></svg><div><b id="t-name">Максимедиа</b><span id="t-sub">Рекламное агентство в ТВ-размещении</span></div><i><bdi id="t-city">Нижневартовск</bdi><br><bdi id="t-slogan">Ваш бренд в каждом доме</bdi></i></div>
   <div id="rolebar" class="rolebar"></div>
-  <main id="pages"></main>
+  <main id="pages"><p class="note" id="loading" role="status">Загрузка…</p></main>
   <div class="foot" id="t-foot">Планируем. Размещаем. Растим ваш бренд.</div>
 </div>
 <button id="menubtn" aria-label="Меню" aria-controls="drawer" aria-expanded="false"><i></i><i></i><i></i></button>
@@ -112,35 +112,65 @@ body.noscroll{overflow:hidden}
 <aside id="drawer" aria-hidden="true"><div id="dlist"></div></aside>
 <div id="modal" class="modal" hidden><div class="mbox"><div id="mbody"></div><div class="mrow" id="mrow"></div></div></div>
 
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<script src="https://st.max.ru/js/max-web-app.js"></script>
-<script src="config.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 // ===== НАСТРОЙКИ =====
 // Адрес шлюза лежит в отдельном файле config.js (window.APP_CONFIG = { apiUrl: '…' }), чтобы обновление этой страницы его не затирало.
-const CFG = { apiUrl: (window.APP_CONFIG && window.APP_CONFIG.apiUrl) || '' };
+const CFG={apiUrl:''};
+const BUILD='2026-12-04 · v8';
+const BRIDGES={tg:'https://telegram.org/js/telegram-web-app.js',max:'https://st.max.ru/js/max-web-app.js'};
+const EXCEL_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+function loadScript(src,timeout){
+  return new Promise(resolve=>{
+    const script=document.createElement('script');
+    const finish=loaded=>{
+      clearTimeout(timer);
+      script.onload=script.onerror=null;
+      if(!loaded) script.remove();
+      resolve(loaded);
+    };
+    const timer=setTimeout(()=>finish(false),timeout);
+    script.src=src;
+    script.onload=()=>finish(true);
+    script.onerror=()=>finish(false);
+    document.head.append(script);
+  });
+}
 // Платформа: Telegram или MAX. Данные запуска (initData) приходят от мессенджера и проверяются на сервере.
 function hashParam(name){try{const h=location.hash.replace(/^#/,'');for(const kv of h.split('&')){const i=kv.indexOf('=');if(i>0&&kv.slice(0,i)===name)return decodeURIComponent(kv.slice(i+1));}}catch(e){}return '';}
 function storedTgInit(){try{return (JSON.parse(sessionStorage.getItem('__telegram__initParams')||'{}')||{}).tgWebAppData||'';}catch(e){return '';}}
-const SDK={tg:!!window.Telegram,max:!!window.WebApp};      // загрузились ли компоненты мессенджеров (telegram.org, st.max.ru)
-const BUILD='2026-10-27 · v7';
-// Данные запуска берём у компонента мессенджера, а если он не загрузился (закрыт telegram.org), из адреса страницы.
-const PLAT=(()=>{
+function launchData(){
+  const maxData=hashParam('WebAppData'),tgData=hashParam('tgWebAppData');
+  if(maxData) return {id:'max',initData:maxData,src:'адрес'};
+  if(tgData) return {id:'tg',initData:tgData,src:'адрес'};
   const t=window.Telegram&&window.Telegram.WebApp,m=window.WebApp;
-  if(t&&t.initData) return {id:'tg',sdk:t,initData:t.initData,src:'sdk'};
-  const ti=hashParam('tgWebAppData')||storedTgInit();
-  if(ti) return {id:'tg',sdk:t||null,initData:ti,src:'адрес'};
-  const mi=(m&&m.initData)||hashParam('WebAppData');
-  if(mi) return {id:'max',sdk:m||null,initData:mi,src:(m&&m.initData)?'sdk':'адрес'};
-  return {id:'',sdk:null,initData:'',src:''};
-})();
-function diag(){
-  const sdk=PLAT.id==='max'?SDK.max:SDK.tg;
-  return 'Диагностика: платформа '+(PLAT.id||'не определена')+'; компонент мессенджера '+(sdk?'загружен':'не загружен (возможно, закрыт telegram.org)')+'; данные запуска '+(PLAT.initData?'есть ('+PLAT.src+')':'нет')+'; шлюз '+(CFG.apiUrl?'задан':'не задан')+'; сборка '+BUILD;
+  if(m&&m.initData) return {id:'max',initData:m.initData,src:'sdk'};
+  if(t&&t.initData) return {id:'tg',initData:t.initData,src:'sdk'};
+  const stored=storedTgInit();
+  if(stored) return {id:'tg',initData:stored,src:'сессия'};
+  return {id:'',initData:'',src:''};
 }
-const tg=PLAT.sdk;   // SDK клиента (Telegram или MAX), null вне мессенджера
-try{ if(tg&&typeof tg.ready==='function') tg.ready(); if(PLAT.id==='tg'&&typeof tg.expand==='function') tg.expand(); }catch(e){}
+let PLAT=launchData(),tg=null;
+function connectMessenger(){
+  const platforms=PLAT.id?[PLAT.id]:Object.keys(BRIDGES);
+  return new Promise(resolve=>{
+    let remaining=platforms.length;
+    if(PLAT.id) resolve();
+    for(const id of platforms){
+      loadScript(BRIDGES[id],5000).then(()=>{
+        if(!PLAT.id) PLAT=launchData();
+        if(PLAT.id===id){
+          tg=id==='max'?window.WebApp:window.Telegram&&window.Telegram.WebApp;
+          try{if(tg&&typeof tg.ready==='function') tg.ready();if(id==='tg'&&tg&&typeof tg.expand==='function') tg.expand();}catch(e){}
+        }
+        remaining--;
+        if(PLAT.id||!remaining) resolve();
+      });
+    }
+  });
+}
+function diag(){
+  return 'Диагностика: платформа '+(PLAT.id||'не определена')+'; компонент мессенджера '+(tg?'загружен':'не подключён')+'; данные запуска '+(PLAT.initData?'есть ('+PLAT.src+')':'нет')+'; шлюз '+(CFG.apiUrl?'задан':'не задан')+'; сборка '+BUILD;
+}
 
 const MONTHS=['ЯНВАРЬ','ФЕВРАЛЬ','МАРТ','АПРЕЛЬ','МАЙ','ИЮНЬ','ИЮЛЬ','АВГУСТ','СЕНТЯБРЬ','ОКТЯБРЬ','НОЯБРЬ','ДЕКАБРЬ'];
 const CH=['НТВ','ПЕРВЫЙ КАНАЛ','ПЯТНИЦА','РЕН ТВ','РОССИЯ 1','СТС','ТВ ЦЕНТР','ТВ-3','ТНТ','ДОМАШНИЙ'];
@@ -282,11 +312,18 @@ function renderPlan(box,r){
   ${r.info?`<div class="note">Выходов: ${r.info.spots} из ${r.info.maxSpots} · период: ${esc(r.info.period)} · по тарифу канала ≈ ${r.info.tariffTotal.toLocaleString('ru-RU')} ₽ при бюджете ${r.info.budget.toLocaleString('ru-RU')} ₽${(r.info.warnings||[]).map(w=>'<br>⚠ '+esc(w)).join('')}</div>`:''}
   <div class="gwrap">${t}</div>${PLAT.id==='max'?'<button class="go mini" id="plshare">Отправить сводку в чат</button><p class="note">В MAX таблицу скачать нельзя: откройте приложение в Telegram или в браузере.</p>':'<button class="go mini" id="dl">Скачать Excel</button>'}`;
   if($('#plshare')) $('#plshare').onclick=()=>shareText('Медиаплан · '+S.channel+' · '+S.strategy+'\nЦена эффективного зрителя: '+S.ceff+'\nЭффективных зрителей: '+S.people+(r.info?'\nВыходов: '+r.info.spots+' из '+r.info.maxSpots+', период '+r.info.period+', по тарифу ≈ '+r.info.tariffTotal.toLocaleString('ru-RU')+' ₽':''));
-  if($('#dl')) $('#dl').onclick=()=>{
-    if(!window.XLSX){box.append('Библиотека Excel не загружена.');return;}
-    const rows=[['',...dates.map(d=>d.toLocaleDateString('ru-RU'))]];
-    for(let row=8;row<=24;row++) rows.push([row<19?'Офф-тайм '+row:'Прайм-тайм '+row,...dates.map((d,c)=>map[row+'_'+c]||'')]);
-    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Медиаплан');XLSX.writeFile(wb,'mediaplan.xlsx');
+  const download=$('#dl');
+  if(download) download.onclick=async()=>{
+    download.disabled=true;
+    download.textContent='Подготовка Excel…';
+    try{
+      if(!window.XLSX) await loadScript(EXCEL_URL,15000);
+      if(!window.XLSX){download.textContent='Excel не загрузился. Повторить';return;}
+      const rows=[['',...dates.map(d=>d.toLocaleDateString('ru-RU'))]];
+      for(let row=8;row<=24;row++) rows.push([row<19?'Офф-тайм '+row:'Прайм-тайм '+row,...dates.map((d,c)=>map[row+'_'+c]||'')]);
+      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Медиаплан');XLSX.writeFile(wb,'mediaplan.xlsx');
+      download.textContent='Скачать Excel';
+    }finally{download.disabled=false;}
   };
 }
 
@@ -565,11 +602,13 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')openDrawer(false);if
 (async function init(){
   loadTxtCache();
   const stop=m=>{document.body.innerHTML='<div style="padding:48px 24px;font:600 19px/1.5 system-ui,sans-serif;color:var(--ink)"><p>'+esc(m)+'</p><p style="font:500 12px/1.5 system-ui,sans-serif;color:var(--mute)">'+esc(diag())+'</p><button class="go" onclick="location.reload()" style="width:auto;padding:12px 22px">Повторить</button></div>';};
-  const pages=$('#pages'); if(pages) pages.innerHTML='<p class="note" id="loading">Загрузка…</p>';
   const slow=setTimeout(()=>{const l=$('#loading');if(l)l.textContent='Загрузка идёт дольше обычного. Если экран не меняется больше полуминуты, проверьте интернет или включите VPN.';},10000);
   try{
+    const [configLoaded]=await Promise.all([loadScript('config.js',8000),connectMessenger()]);
+    if(!configLoaded){stop('Не удалось загрузить настройки мини-приложения. Проверьте соединение и повторите.');return;}
+    CFG.apiUrl=(window.APP_CONFIG&&window.APP_CONFIG.apiUrl)||'';
     if(CFG.apiUrl){
-      if(!PLAT.initData){stop((SDK.tg||SDK.max)?'Откройте приложение из чата с ботом.':'Не загрузился компонент мессенджера (telegram.org). Проверьте интернет или включите VPN и откройте приложение заново.');return;}
+      if(!PLAT.initData){stop('Данные запуска не получены. Откройте приложение заново кнопкой в чате с ботом.');return;}
       try{
         const [r,t]=await Promise.all([call('me'),call('texts_get').catch(()=>null)]);
         role=r.role;me={name:r.name};
@@ -577,7 +616,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')openDrawer(false);if
       }catch(e){
         // Любая ошибка входа показывается пользователю с подсказкой, а не прячется: так видно, где именно сбой настройки
         const HINT={
-          unauthorized:'Откройте приложение из чата с ботом.',
+          unauthorized:'Шлюз отклонил данные запуска. Откройте приложение заново из чата с ботом. Если ошибка повторится, сообщите администратору.',
           no_init_data:'Не получены данные пользователя. Откройте приложение заново из чата с ботом.',
           bad_signature:'Подпись не принята. Откройте приложение заново из чата с ботом или сообщите администратору.',
           forbidden:'Доступ отклонён. Сообщите администратору.',
