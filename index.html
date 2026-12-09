@@ -35,6 +35,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--or);box-shadow:0 0 0 
 .go:disabled{opacity:.5}
 .out{margin-top:18px;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:16px;font-size:15px;line-height:1.55;white-space:pre-wrap;min-height:64px}
 .out b{display:block;font-size:12px;font-weight:800;color:var(--or);padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid var(--line)}
+.out{overflow-wrap:anywhere}
 .out.empty{color:var(--mute)}
 .chat{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;margin-bottom:12px}
 .msg{max-width:85%;padding:10px 13px;font-weight:500;font-size:15px;line-height:1.45;border-radius:6px;white-space:pre-wrap}
@@ -116,7 +117,7 @@ body.noscroll{overflow:hidden}
 // ===== НАСТРОЙКИ =====
 // Адрес шлюза лежит в отдельном файле config.js (window.APP_CONFIG = { apiUrl: '…' }), чтобы обновление этой страницы его не затирало.
 const CFG={apiUrl:''};
-const BUILD='2026-12-04 · v8';
+const BUILD='2026-12-09 · v8.1';
 const BRIDGES={tg:'https://telegram.org/js/telegram-web-app.js',max:'https://st.max.ru/js/max-web-app.js'};
 const EXCEL_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 function loadScript(src,timeout){
@@ -180,7 +181,7 @@ const sel=a=>'select:'+a.join(',');
 // ===== СТРАНИЦЫ (команды бота, без /start) =====
 const PAGES = [
   {id:'create',cmd:'create',tab:'Текст',title:'Рекламный текст',tag:'Напишем объявление под вашу площадку',btn:'Создать',
-   fields:[['company','Название компании','text'],['product','Продукт / услуга и её особенности','area'],['audience','Целевая аудитория','text'],['goal','Цель рекламы','text'],['format','Формат',sel(['Стандартный (10 сек)','Короткий (5 сек)','Расширенный (15 сек)'])],['tone','Тональность',sel(['Серьёзная','Юмористическая','Эмоциональная'])],['kind','Тип рекламы',sel(['Видео','Текст'])],['place','Адрес компании','text'],['phone','Контактный телефон','text'],['idea','Ключевая идея (если есть)','text'],['script','Проверка: вставьте готовый сценарий (тогда новый писать не будем)','area']]},
+   fields:[['company','Название компании','text'],['product','Продукт / услуга и её особенности','area'],['audience','Целевая аудитория','text'],['goal','Цель рекламы','text'],['format','Формат',sel(['Стандартный (10 сек)','Короткий (5 сек)','Расширенный (15 сек)','20 секунд','30 секунд'])],['tone','Тональность',sel(['Серьёзная','Юмористическая','Эмоциональная'])],['kind','Тип рекламы',sel(['Видео','Текст'])],['place','Адрес компании','text'],['phone','Контактный телефон','text'],['idea','Ключевая идея (если есть)','text'],['script','Проверка: вставьте готовый сценарий (тогда новый писать не будем)','area']]},
   {id:'chat',cmd:'chat',tab:'Чат',title:'Чат',tag:'Спросите что угодно о рекламе',chat:true},
   {id:'of',cmd:'of',word:true,tab:'Оффер',title:'Оффер',tag:'Соберём предложение, которое цепляет',btn:'Собрать',
    fields:[['category','Для кого (категория бизнеса)','text'],['strategy','Стратегия и настроение',sel(['Рост и развитие','Борьба','Выживание'])],['pack','Пакет: что входит, цена, каналы','area'],['rivals','Конкуренты (до 10 компаний)','area'],['events','События и обстоятельства','area']]},
@@ -468,10 +469,36 @@ function renderHist(id){
   const h=$('#h-'+id);if(!h)return;const l=(store[id]&&store[id].hist)||[];
   h.innerHTML=l.length?'<span>История</span>'+l.map((x,i)=>{const d=new Date(x.ts);
     const t=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-    return `<button class="lnk" data-hid="${id}" data-hist="${i}">${t} · ${esc(x.sum)}</button>`;}).join(''):'';
+    return `<button class="lnk" data-hid="${id}" data-hist="${i}">${t} · ${esc(id==='create'&&x.text?readableScenario(x.text).replace(/\s+/g,' ').slice(0,56):x.sum)}</button>`;}).join(''):'';
+}
+// Старые ответы содержат Markdown-таблицы. Исходный ответ сохраняется для доработки.
+function readableScenario(text){
+  const lines=String(text).split(/\r?\n/);
+  const cells=line=>line.trim().replace(/^\||\|$/g,'').split('|').map(v=>v.trim());
+  const clean=line=>line.replace(/^\s*#{1,6}\s+/,'').replace(/\*\*(.+?)\*\*/g,'$1')
+    .replace(/(^|\s)\*([^*\n]+?)\*(?=\s|[.,:;!?]|$)/g,'$1$2').replace(/^\s*\*\s+/,'• ');
+  const out=[];
+  for(let i=0;i<lines.length;i++){
+    const header=cells(clean(lines[i]));
+    const separator=cells(lines[i+1]||'');
+    if(header.length<2||separator.length!==header.length||!separator.every(cell=>/^:?-{2,}:?$/.test(cell))){
+      out.push(clean(lines[i]));continue;
+    }
+    i++;
+    while(i+1<lines.length && lines[i+1].includes('|')){
+      const row=cells(clean(lines[i+1]));
+      if(row.length!==header.length)break;
+      i++;
+      row.forEach((value,k)=>{
+        if(value)out.push(k===0 && /время|таймкод|хронометраж/i.test(header[k])?value:header[k]+': '+value);
+      });
+      out.push('');
+    }
+  }
+  return out.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
 function showText(p,box,txt){
-  box.className='out';box.innerHTML='<b>'+esc(tx('p.'+p.id+'.title',p.title))+'</b>';box.append(document.createTextNode(txt));
+  box.className='out';box.innerHTML='<b>'+esc(tx('p.'+p.id+'.title',p.title))+'</b>';box.append(document.createTextNode(p.id==='create'?readableScenario(txt):txt));
   const ac=document.createElement('div');ac.className='acts';
   ac.innerHTML='<input class="rv" placeholder="Что изменить? Например: короче, веселее">'+
     `<button class="go mini" data-rev="${p.id}">Доработать</button>`+(p.word?(PLAT.id==='max'?`<button class="go mini" data-share="${p.id}">Отправить в чат</button><button class="go mini" data-copy="${p.id}">Скопировать</button>`:`<button class="go mini" data-word="${p.id}">Скачать Word</button>`):'');
