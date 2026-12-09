@@ -559,8 +559,8 @@ function resultText(id,result){
   const lines=text.split(/\r?\n/);
   const legacyBudget=/^\s*(?:(?:[-•]|#{1,6})\s+)?Бюджет\s*:\s*\d[\d\s.,–-]*\s*(?:₽|руб\.?|рублей)(?:\s+(?:в|за)\s+месяц)?[.!]?\s*$/i;
   const kept=lines.filter(line=>!legacyBudget.test(line.replace(/\*\*/g,'')));
-  if(kept.length===lines.length) return text;
-  return kept.join('\n').trim()||'Для оценки размещения откройте вкладку «Медиаплан».';
+  const readable=kept.map(line=>line.replace(/^ {0,3}#{1,6}[ \t]+(.+?)\s*$/,'$1'));
+  return readable.join('\n').trim()||'Для оценки размещения откройте вкладку «Медиаплан».';
 }
 async function run(id){
   const p=PAGES.find(x=>x.id===id),box=$('#o-'+id),data=formData(id);
