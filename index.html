@@ -36,6 +36,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--or);box-shadow:0 0 0 
 .out{margin-top:18px;background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:16px;font-size:15px;line-height:1.55;white-space:pre-wrap;min-height:64px}
 .out b{display:block;font-size:12px;font-weight:800;color:var(--or);padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid var(--line)}
 .out{overflow-wrap:anywhere}
+.out a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .out.empty{color:var(--mute)}
 .chat{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow-y:auto;margin-bottom:12px}
 .msg{max-width:85%;padding:10px 13px;font-weight:500;font-size:15px;line-height:1.45;border-radius:6px;white-space:pre-wrap}
@@ -117,7 +118,7 @@ body.noscroll{overflow:hidden}
 // ===== НАСТРОЙКИ =====
 // Адрес шлюза лежит в отдельном файле config.js (window.APP_CONFIG = { apiUrl: '…' }), чтобы обновление этой страницы его не затирало.
 const CFG={apiUrl:''};
-const BUILD='2026-12-09 · v8.1';
+const BUILD='2026-12-09 · v8.2';
 const BRIDGES={tg:'https://telegram.org/js/telegram-web-app.js',max:'https://st.max.ru/js/max-web-app.js'};
 const EXCEL_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 function loadScript(src,timeout){
@@ -469,7 +470,7 @@ function renderHist(id){
   const h=$('#h-'+id);if(!h)return;const l=(store[id]&&store[id].hist)||[];
   h.innerHTML=l.length?'<span>История</span>'+l.map((x,i)=>{const d=new Date(x.ts);
     const t=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-    return `<button class="lnk" data-hid="${id}" data-hist="${i}">${t} · ${esc(id==='create'&&x.text?readableScenario(x.text).replace(/\s+/g,' ').slice(0,56):x.sum)}</button>`;}).join(''):'';
+    return `<button class="lnk" data-hid="${id}" data-hist="${i}">${t} · ${esc(id==='create'&&x.text?scenarioContent(x.text).textContent.replace(/\s+/g,' ').slice(0,56):x.sum)}</button>`;}).join(''):'';
 }
 // Старые ответы содержат Markdown-таблицы. Исходный ответ сохраняется для доработки.
 function readableScenario(text){
@@ -497,8 +498,31 @@ function readableScenario(text){
   }
   return out.join('\n').replace(/\n{3,}/g,'\n\n').trim();
 }
+function scenarioContent(text){
+  const content=document.createDocumentFragment();
+  const source=readableScenario(text);
+  // Ссылки из ответа модели остаются текстом до проверки адреса.
+  const links=/\[([^\]\n]+)\]\(\s*(https?:\/\/(?:[^\s()<>]|\([^\s()<>]*\))+)\s*\)|https?:\/\/(?:[^\s()<>"«»]|\([^\s()<>]*\))+/gi;
+  let end=0;
+  for(const match of source.matchAll(links)){
+    const address=match[2]||match[0].replace(/[.,;:!?]+$/,'');
+    let url;
+    try{url=new URL(address);}catch{continue;}
+    if(url.username||url.password)continue;
+    const link=document.createElement('a');
+    link.href=url.href;
+    link.textContent=match[1]||url.hostname;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    if(url.protocol==='https:')link.dataset.ext=url.href;
+    content.append(source.slice(end,match.index),link);
+    end=match.index+(match[2]?match[0].length:address.length);
+  }
+  content.append(source.slice(end));
+  return content;
+}
 function showText(p,box,txt){
-  box.className='out';box.innerHTML='<b>'+esc(tx('p.'+p.id+'.title',p.title))+'</b>';box.append(document.createTextNode(p.id==='create'?readableScenario(txt):txt));
+  box.className='out';box.innerHTML='<b>'+esc(tx('p.'+p.id+'.title',p.title))+'</b>';box.append(p.id==='create'?scenarioContent(txt):document.createTextNode(txt));
   const ac=document.createElement('div');ac.className='acts';
   ac.innerHTML='<input class="rv" placeholder="Что изменить? Например: короче, веселее">'+
     `<button class="go mini" data-rev="${p.id}">Доработать</button>`+(p.word?(PLAT.id==='max'?`<button class="go mini" data-share="${p.id}">Отправить в чат</button><button class="go mini" data-copy="${p.id}">Скопировать</button>`:`<button class="go mini" data-word="${p.id}">Скачать Word</button>`):'');
