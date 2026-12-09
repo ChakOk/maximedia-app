@@ -524,8 +524,11 @@ function scenarioContent(text){
 function showText(p,box,txt){
   box.className='out';box.innerHTML='<b>'+esc(tx('p.'+p.id+'.title',p.title))+'</b>';box.append(p.id==='create'?scenarioContent(txt):document.createTextNode(txt));
   const ac=document.createElement('div');ac.className='acts';
+  const resultActions=p.id==='create'
+    ?`<button class="go mini" data-copy="${p.id}">Скопировать текст</button>`
+    :(p.word?(PLAT.id==='max'?`<button class="go mini" data-share="${p.id}">Отправить в чат</button><button class="go mini" data-copy="${p.id}">Скопировать</button>`:`<button class="go mini" data-word="${p.id}">Скачать Word</button>`):'');
   ac.innerHTML='<input class="rv" placeholder="Что изменить? Например: короче, веселее">'+
-    `<button class="go mini" data-rev="${p.id}">Доработать</button>`+(p.word?(PLAT.id==='max'?`<button class="go mini" data-share="${p.id}">Отправить в чат</button><button class="go mini" data-copy="${p.id}">Скопировать</button>`:`<button class="go mini" data-word="${p.id}">Скачать Word</button>`):'');
+    `<button class="go mini" data-rev="${p.id}">Доработать</button>`+resultActions;
   box.append(ac);
 }
 function showRec(p,box,rec){
@@ -650,7 +653,7 @@ document.addEventListener('click',async e=>{
   const rv=e.target.closest('[data-rev]'); if(rv&&!busy) return revise(rv.dataset.rev);
   const wd=e.target.closest('[data-word]'); if(wd) return wordDl(wd.dataset.word);
   const sh=e.target.closest('[data-share]'); if(sh){const r=store[sh.dataset.share];if(r&&r.text)shareText(r.text);return;}
-  const cp=e.target.closest('[data-copy]'); if(cp){const r=store[cp.dataset.copy];if(r&&r.text)copyText(r.text).then(ok=>{cp.textContent=ok?'Скопировано':'Не удалось';setTimeout(()=>{cp.textContent='Скопировать';},1800);});return;}
+  const cp=e.target.closest('[data-copy]'); if(cp){const r=store[cp.dataset.copy];if(r&&r.text){const label=cp.textContent,text=cp.dataset.copy==='create'?readableScenario(r.text):r.text;copyText(text).then(ok=>{cp.textContent=ok?'Скопировано':'Не удалось скопировать';setTimeout(()=>{cp.textContent=label;},1800);});}return;}
   const ex=e.target.closest('[data-ext]'); if(ex){e.preventDefault();return openExternal(ex.dataset.ext);}
   if(e.target.closest('[data-legal]')) return openLegal();
   const hh=e.target.closest('[data-hist]'); if(hh&&!busy) return openHist(hh.dataset.hid,+hh.dataset.hist);
