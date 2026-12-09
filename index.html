@@ -118,7 +118,7 @@ body.noscroll{overflow:hidden}
 // ===== НАСТРОЙКИ =====
 // Адрес шлюза лежит в отдельном файле config.js (window.APP_CONFIG = { apiUrl: '…' }), чтобы обновление этой страницы его не затирало.
 const CFG={apiUrl:''};
-const BUILD='2026-12-09 · v8.2';
+const BUILD='2026-12-09 · v8.3';
 const BRIDGES={tg:'https://telegram.org/js/telegram-web-app.js',max:'https://st.max.ru/js/max-web-app.js'};
 const EXCEL_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 function loadScript(src,timeout){
@@ -186,8 +186,8 @@ const PAGES = [
   {id:'chat',cmd:'chat',tab:'Чат',title:'Чат',tag:'Спросите что угодно о рекламе',chat:true},
   {id:'of',cmd:'of',word:true,tab:'Оффер',title:'Оффер',tag:'Соберём предложение, которое цепляет',btn:'Собрать',
    fields:[['category','Для кого (категория бизнеса)','text'],['strategy','Стратегия и настроение',sel(['Рост и развитие','Борьба','Выживание'])],['pack','Пакет: что входит, цена, каналы','area'],['rivals','Конкуренты (до 10 компаний)','area'],['events','События и обстоятельства','area']]},
-  {id:'mplan',cmd:'mplan',tab:'Анализ',title:'Анализ компании',tag:'Разберём бизнес и конкурентов',btn:'Разобрать',
-   fields:[['company','Компания','text'],['industry','Отрасль','text'],['city','Город размещения','text','Нижневартовск'],['goal','Главная цель исследования',sel(['Найти точки роста','Подготовиться к встрече','Понять маркетинг компании','Сделать коммерческое предложение','Изучить конкурента','Разработать ТВ-кампанию'])],['site','Сайт компании (необязательно)','text']]},
+  {id:'mplan',cmd:'mplan',tab:'Анализ',title:'Анализ компании',tag:'Подготовим записку к встрече с рекламодателем',btn:'Разобрать',
+   fields:[['company','Компания','text'],['industry','Отрасль','text'],['city','Город размещения','text','Нижневартовск'],['goal','Главная цель исследования',sel(['Найти точки роста','Подготовиться к встрече','Понять маркетинг компании','Сделать коммерческое предложение','Изучить конкурента','Разработать ТВ-кампанию'])],['site','Сайт компании (необязательно)','text'],['brief','Что сообщил клиент: предложение, цель, зона обслуживания, условия и ограничения','area']]},
   {id:'excelcreat',cmd:'excelcreat',tab:'Медиаплан',title:'Медиаплан',tag:'Подберём канал и соберём план размещения',btn:'Рассчитать',
    fields:[['budget','Бюджет, ₽','number',90000],['month','Месяц',sel(MONTHS),MONTHS[new Date().getMonth()]],['seconds','Длина ролика, сек','number',10],
      ['gender','Пол аудитории',sel(['Все','Мужчины','Женщины'])],['age','Возраст',sel(['18+','16-24','25-39','40-54','55-64','65+'])],
@@ -458,7 +458,7 @@ const SKEY=()=>'mm1:'+(me.name||'guest');
 function loadStore(){try{store=JSON.parse(localStorage.getItem(SKEY())||'{}')||{};}catch(e){store={};}}
 function saveStore(){try{localStorage.setItem(SKEY(),JSON.stringify(store));}catch(e){}}
 function formData(id){const d={};$('#f-'+id).querySelectorAll('[name]').forEach(el=>d[el.name]=el.value.trim());return d;}
-function fillForm(id,d){$('#f-'+id).querySelectorAll('[name]').forEach(el=>{if(d&&d[el.name]!=null)el.value=d[el.name];});}
+function fillForm(id,d){$('#f-'+id).querySelectorAll('[name]').forEach(el=>{if(d&&d[el.name]!=null)el.value=d[el.name];else if(id==='mplan'&&el.name==='brief')el.value='';});}
 function keep(id,data,text,plan){
   const rec=store[id]||{hist:[]};
   rec.data=data;rec.text=text||'';rec.plan=plan||null;
@@ -470,7 +470,7 @@ function renderHist(id){
   const h=$('#h-'+id);if(!h)return;const l=(store[id]&&store[id].hist)||[];
   h.innerHTML=l.length?'<span>История</span>'+l.map((x,i)=>{const d=new Date(x.ts);
     const t=String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-    return `<button class="lnk" data-hid="${id}" data-hist="${i}">${t} · ${esc(id==='create'&&x.text?scenarioContent(x.text).textContent.replace(/\s+/g,' ').slice(0,56):x.sum)}</button>`;}).join(''):'';
+    return `<button class="lnk" data-hid="${id}" data-hist="${i}">${t} · ${esc(id==='create'&&x.text?scenarioContent(x.text).textContent.replace(/\s+/g,' ').slice(0,56):id==='mplan'&&x.text?resultText(id,x.text).replace(/\s+/g,' ').slice(0,56):x.sum)}</button>`;}).join(''):'';
 }
 // Старые ответы содержат Markdown-таблицы. Исходный ответ сохраняется для доработки.
 function readableScenario(text){
@@ -530,7 +530,7 @@ function showText(p,box,txt){
 }
 function showRec(p,box,rec){
   if(rec.plan) renderPlan(box,rec.plan);
-  else if(rec.text) showText(p,box,rec.text);
+  else if(rec.text) showText(p,box,resultText(p.id,rec.text));
 }
 function openHist(id,i){
   const p=PAGES.find(x=>x.id===id),rec=store[id],e=rec&&rec.hist&&rec.hist[i];if(!e)return;
@@ -552,24 +552,38 @@ function clearHistory(){
 
 // ===== ЗАПУСК КОМАНД =====
 const textOf=r=>r==null?'Пустой ответ':typeof r==='string'?r:(r.text||r.result||JSON.stringify(r));
+function resultText(id,result){
+  const text=textOf(result);
+  if(id!=='mplan'||typeof text!=='string') return text;
+  // В старой версии модель всегда добавляла оценку бюджета отдельной строкой.
+  const lines=text.split(/\r?\n/);
+  const legacyBudget=/^\s*(?:(?:[-•]|#{1,6})\s+)?Бюджет\s*:\s*\d[\d\s.,–-]*\s*(?:₽|руб\.?|рублей)(?:\s+(?:в|за)\s+месяц)?[.!]?\s*$/i;
+  const kept=lines.filter(line=>!legacyBudget.test(line.replace(/\*\*/g,'')));
+  if(kept.length===lines.length) return text;
+  return kept.join('\n').trim()||'Для оценки размещения откройте вкладку «Медиаплан».';
+}
 async function run(id){
   const p=PAGES.find(x=>x.id===id),box=$('#o-'+id),data=formData(id);
+  if(id==='mplan'&&!data.company&&!data.industry&&!data.site&&!data.brief){
+    box.className='out empty';box.textContent='Укажите компанию, отрасль, сайт или сведения клиента.';
+    $('#f-mplan [name="company"]').focus();return;
+  }
   if(!Object.values(data).some(v=>v)){box.className='out empty';box.textContent='Заполни хотя бы одно поле.';return;}
   setBusy(true);box.className='out empty';box.textContent='Считаем…';
   try{
     const r=await send(p.cmd,data);
     if(r&&r.plan){renderPlan(box,r);keep(id,data,'',r);}
-    else{const t=textOf(r);showText(p,box,t);keep(id,data,t);}
+    else{const t=resultText(id,r);showText(p,box,t);keep(id,data,t);}
   }catch(e){box.className='out';box.textContent='Не удалось выполнить: '+e.message;}
   setBusy(false);
 }
 async function revise(id){
   const p=PAGES.find(x=>x.id===id),box=$('#o-'+id),rec=store[id],ins=(box.querySelector('.rv')||{}).value;
   if(!rec||!rec.text||!ins||!ins.trim())return;
-  const base=formData(id),data={...base,previous:rec.text,revise:ins.trim()};
+  const base=formData(id),data={...base,previous:resultText(id,rec.text),revise:ins.trim()};
   setBusy(true);box.className='out empty';box.textContent='Дорабатываем…';
-  try{const t=textOf(await send(p.cmd,data));showText(p,box,t);keep(id,base,t);}
-  catch(e){showText(p,box,'Не удалось доработать: '+e.message+'\n\n'+rec.text);}
+  try{const t=resultText(id,await send(p.cmd,data));showText(p,box,t);keep(id,base,t);}
+  catch(e){showText(p,box,'Не удалось доработать: '+e.message+'\n\n'+resultText(id,rec.text));}
   setBusy(false);
 }
 async function chat(){
